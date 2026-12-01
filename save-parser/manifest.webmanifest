@@ -1,0 +1,15 @@
+{
+  "name": "Save Parser — RPG Maker & Ren'Py",
+  "short_name": "Save Parser",
+  "description": "Inspect, compare and re-encode RPG Maker MV/MZ and Ren'Py saves — entirely in your browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1116",
+  "theme_color": "#0f1116",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

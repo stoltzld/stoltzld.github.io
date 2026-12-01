@@ -1,0 +1,153 @@
+<script>
+/* ===== offline / install runtime (hosted copy only) ===== */
+(function () {
+  /* small status pill in the header so it is obvious the app is cached */
+  function pill(text, color, title) {
+    var h = document.querySelector('header h1');
+    if (!h) return null;
+    var el = document.getElementById('swstat');
+    if (!el) {
+      el = document.createElement('span');
+      el.id = 'swstat';
+      el.style.cssText = 'font-size:11px;font-weight:600;border-radius:10px;padding:1px 7px;margin-left:6px;vertical-align:middle;border:1px solid #2c5c3f;color:#7ee2a8;background:#16261d';
+      h.appendChild(el);
+    }
+    el.textContent = text;
+    if (color) { el.style.color = color === 'ok' ? '#7ee2a8' : color === 'bad' ? '#ff8e8e' : '#7c879b';
+      el.style.borderColor = color === 'ok' ? '#2c5c3f' : color === 'bad' ? '#5c2c2c' : '#2a3040';
+      el.style.background = color === 'ok' ? '#16261d' : color === 'bad' ? '#261616' : '#1d212b'; }
+    if (title) el.title = title;
+    return el;
+  }
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') {
+    pill('offline: n/a', 'dim', 'Service workers need an https:// or localhost origin. Downloaded copies work offline anyway.');
+    return;
+  }
+  var reg = null, pending = null;
+  pill('offline: caching\u2026', 'dim');
+  navigator.serviceWorker.register('./sw.js', { scope: './' }).then(function (r) {
+    reg = r;
+    confirmCached();
+    if (r.waiting) offerUpdate(r.waiting);
+    r.addEventListener('updatefound', function () {
+      var nu = r.installing;
+      if (!nu) return;
+      nu.addEventListener('statechange', function () {
+        if (nu.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(nu);
+      });
+    });
+  }).catch(function () {
+    pill('offline: unavailable', 'bad', 'The service worker could not be registered (needs https:// or localhost).');
+  });
+
+  /* tell the user whether the app really is in the cache, not just registered */
+  function confirmCached() {
+    if (!('caches' in window)) { pill('offline: unknown', 'dim'); return; }
+    caches.keys().then(function (keys) {
+      var mine = keys.filter(function (k) { return k.indexOf('save-parser-') === 0; });
+      if (!mine.length) { pill('offline: not cached', 'dim', 'Reload once while online to cache the app.'); return; }
+      return caches.open(mine[0]).then(function (c) {
+        return c.match('./index.html').then(function (hit) {
+          pill(hit ? 'offline ready' : 'offline: caching\u2026', hit ? 'ok' : 'dim',
+            hit ? 'The app is stored in this browser and will open without a connection.' : '');
+        });
+      });
+    }).catch(function () { pill('offline: unknown', 'dim'); });
+  }
+  window.addEventListener('load', function () { setTimeout(confirmCached, 1500); });
+
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (pending) { pending = false; location.reload(); }
+  });
+
+  var bannerShown = false;
+  function offerUpdate(worker) {
+    pending = worker;
+    show('A newer build of the Save Parser is ready.', 'Reload', function () {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    }, true);
+  }
+  function show(text, actionLabel, onAction, sticky) {
+    var el = document.getElementById('swbar');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'swbar';
+      el.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:98;display:flex;gap:10px;align-items:center;' +
+        'background:#1d212b;border:1px solid #2a3040;color:#dfe4ee;font:13px system-ui,sans-serif;padding:9px 12px;' +
+        'border-radius:9px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-width:min(460px,86vw)';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = '<span style="flex:1">' + text + '</span>';
+    if (actionLabel) {
+      var b = document.createElement('button');
+      b.textContent = actionLabel;
+      b.style.cssText = 'background:#243047;border:1px solid #2a3040;color:#8fb2ff;border-radius:7px;padding:5px 10px;cursor:pointer;font:600 12.5px system-ui,sans-serif';
+      b.addEventListener('click', onAction);
+      el.appendChild(b);
+    }
+    if (!sticky) {
+      var x = document.createElement('button');
+      x.textContent = '\u00d7';
+      x.style.cssText = 'background:transparent;border:0;color:#7c879b;font-size:15px;cursor:pointer;padding:0 2px';
+      x.addEventListener('click', function () { el.remove(); bannerShown = false; });
+      el.appendChild(x);
+      setTimeout(function () { if (el.parentNode) el.remove(); bannerShown = false; }, 9000);
+    }
+    bannerShown = true;
+  }
+
+  /* ---- install prompt (Chromium: real app; iOS: instructions) ---- */
+  var deferred = null, installed = false;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); deferred = e;
+    maybeOfferInstall();
+  });
+  window.addEventListener('appinstalled', function () { installed = true; hideInstall(); });
+  function standalone() {
+    return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  }
+  function hideInstall() {
+    var h = document.getElementById('installhint');
+    if (h) h.remove();
+  }
+  function maybeOfferInstall() {
+    if (installed || standalone() || bannerShown) return;
+    var h = document.getElementById('installhint');
+    if (h) h.remove();
+    h = document.createElement('div');
+    h.id = 'installhint';
+    h.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:97;display:flex;gap:10px;align-items:center;' +
+      'background:#1d212b;border:1px solid #2a3040;color:#dfe4ee;font:13px system-ui,sans-serif;padding:9px 12px;' +
+      'border-radius:9px;box-shadow:0 6px 24px rgba(0,0,0,.45);max-width:min(460px,86vw)';
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    h.innerHTML = '<span style="flex:1">' +
+      (deferred ? 'Install the Save Parser so it opens offline, like an app.'
+                : 'Add to Home Screen to open this offline: tap <b>Share</b> then <b>Add to Home Screen</b>.') +
+      '</span>';
+    if (deferred) {
+      var b = document.createElement('button');
+      b.textContent = 'Install';
+      b.style.cssText = 'background:#243047;border:1px solid #2a3040;color:#8fb2ff;border-radius:7px;padding:5px 10px;cursor:pointer;font:600 12.5px system-ui,sans-serif';
+      b.addEventListener('click', function () {
+        hideInstall();
+        var p = deferred; deferred = null;
+        if (p) p.prompt();
+      });
+      h.appendChild(b);
+    } else if (!isIOS) { return; }
+    var x = document.createElement('button');
+    x.textContent = '\u00d7';
+    x.style.cssText = 'background:transparent;border:0;color:#7c879b;font-size:15px;cursor:pointer;padding:0 2px';
+    x.addEventListener('click', hideInstall);
+    h.appendChild(x);
+    document.body.appendChild(h);
+  }
+  /* only nudge people once they have actually got saves on screen */
+  var nudged = false;
+  document.addEventListener('click', function () {
+    if (nudged) return;
+    nudged = true;
+    setTimeout(maybeOfferInstall, 1200);
+  }, { once: true });
+})();
+</script>
